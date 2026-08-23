@@ -283,14 +283,19 @@ export const googleLogin = catchAsync(async (req: Request, res: Response, next: 
   let name: string | undefined;
   let avatar: string | undefined;
   let googleId: string | undefined;
+  let firstName: string | undefined;
+  let lastName: string | undefined;
+
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  if (!clientId || clientId === "GOOGLE_CLIENT_ID_PLACEHOLDER") {
+    return next(new AppError("Google OAuth is not configured on this server.", 501));
+  }
 
   try {
-    if (!process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID === "GOOGLE_CLIENT_ID_PLACEHOLDER") {
-      return next(new AppError("Google OAuth is not configured on this server.", 501));
-    }
-    const ticket = await googleClient.verifyIdToken({
+    const client = new OAuth2Client(clientId);
+    const ticket = await client.verifyIdToken({
       idToken,
-      audience: process.env.GOOGLE_CLIENT_ID,
+      audience: clientId,
     });
     const payload = ticket.getPayload();
     if (payload) {
@@ -298,23 +303,38 @@ export const googleLogin = catchAsync(async (req: Request, res: Response, next: 
       name = payload.name;
       avatar = payload.picture;
       googleId = payload.sub;
+      firstName = payload.given_name;
+      lastName = payload.family_name;
     }
   } catch (err: any) {
     return next(new AppError(`Google OAuth verification failed: ${err.message}`, 400));
   }
 
-  if (!email || !name) {
+  if (!email) {
     return next(new AppError("Incomplete profile information returned from Google", 400));
   }
+
+  email = email.toLowerCase().trim();
+  const displayName = name || `${firstName || ""} ${lastName || ""}`.trim() || email.split("@")[0];
+  const nameParts = displayName.split(/\s+/);
+  const userFirstName = firstName || nameParts[0] || "User";
+  const userLastName = lastName || nameParts.slice(1).join(" ") || "Smart";
 
   let user = await User.findOne({ email });
 
   if (!user) {
+    const baseUsername = email.split("@")[0].replace(/[^a-zA-Z0-9]/g, "") || "user";
+    const username = `${baseUsername}${Math.floor(100 + Math.random() * 900)}`;
+
     user = await User.create({
-      name,
+      name: displayName,
+      firstName: userFirstName,
+      lastName: userLastName,
+      username,
       email,
       googleId,
       avatar,
+      profilePhoto: avatar,
       role: "Guest",
       isEmailVerified: true, // Google accounts are verified
     });
@@ -323,6 +343,9 @@ export const googleLogin = catchAsync(async (req: Request, res: Response, next: 
   } else {
     if (!user.googleId) user.googleId = googleId;
     if (avatar && !user.avatar) user.avatar = avatar;
+    if (avatar && !user.profilePhoto) user.profilePhoto = avatar;
+    if (!user.isEmailVerified) user.isEmailVerified = true;
+    if (!user.refreshTokens) user.refreshTokens = [];
     await user.save({ validateBeforeSave: false });
   }
 
