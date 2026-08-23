@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useAuth } from "@/context/AuthContext";
@@ -11,6 +12,7 @@ import toast from "react-hot-toast";
 
 export default function LoginPage() {
   const { login, googleLogin } = useAuth();
+  const { resolvedTheme } = useTheme();
   const router = useRouter();
 
   // Inputs
@@ -40,7 +42,7 @@ export default function LoginPage() {
         if (btnContainer) {
           btnContainer.innerHTML = "";
           g.accounts.id.renderButton(btnContainer, {
-            theme: "outline",
+            theme: resolvedTheme === "dark" ? "filled_black" : "outline",
             size: "large",
             text: "continue_with",
             width: 380,
@@ -67,7 +69,7 @@ export default function LoginPage() {
     script.defer = true;
     script.onload = initGsi;
     document.body.appendChild(script);
-  }, [isGoogleConfigured, googleClientId]);
+  }, [isGoogleConfigured, googleClientId, resolvedTheme]);
 
   const handleGoogleCredentialResponse = async (response: any) => {
     setError("");
