@@ -214,31 +214,42 @@ export default function ListingDetailPage() {
   useEffect(() => {
     if (!listing?._id) return;
 
+    let cancelled = false;
+
     const fetchGeodata = async () => {
-      try {
-        const weatherRes = await listingsApi.getWeather(listing._id);
-        if (weatherRes.status === "success" && weatherRes.data) {
+      const [weatherResult, attractionsResult] = await Promise.allSettled([
+        listingsApi.getWeather(listing._id),
+        listingsApi.getNearbyAttractions(listing._id),
+      ]);
+
+      if (cancelled) return;
+
+      if (weatherResult.status === "fulfilled") {
+        const weatherRes = weatherResult.value;
+        if (weatherRes?.status === "success" && weatherRes.data) {
           setWeather(weatherRes.data.weather);
         }
-      } catch (err) {
-        console.error("Failed to load weather data", err);
-      } finally {
-        setWeatherLoading(false);
+      } else {
+        console.error("Failed to load weather data", weatherResult.reason);
       }
+      setWeatherLoading(false);
 
-      try {
-        const attractionsRes = await listingsApi.getNearbyAttractions(listing._id);
-        if (attractionsRes.status === "success" && attractionsRes.data) {
+      if (attractionsResult.status === "fulfilled") {
+        const attractionsRes = attractionsResult.value;
+        if (attractionsRes?.status === "success" && attractionsRes.data) {
           setAttractions(attractionsRes.data.attractions || []);
         }
-      } catch (err) {
-        console.error("Failed to load attractions data", err);
-      } finally {
-        setAttractionsLoading(false);
+      } else {
+        console.error("Failed to load attractions data", attractionsResult.reason);
       }
+      setAttractionsLoading(false);
     };
 
     fetchGeodata();
+
+    return () => {
+      cancelled = true;
+    };
   }, [listing?._id]);
 
   // Load available coupons

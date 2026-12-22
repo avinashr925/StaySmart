@@ -721,7 +721,15 @@ export const getListingWeather = catchAsync(async (req: Request, res: Response, 
     return next(new AppError("Listing not found", 404));
   }
 
-  const [lng, lat] = listing.location.coordinates;
+  const coords = listing.location?.coordinates;
+  if (!Array.isArray(coords) || coords.length !== 2) {
+    return res.status(200).json({
+      status: "success",
+      data: { weather: null },
+    });
+  }
+
+  const [lng, lat] = coords;
   const weather = await getCachedWeather(lat, lng);
 
   res.status(200).json({
@@ -736,7 +744,10 @@ export const getListingAttractions = catchAsync(async (req: Request, res: Respon
     return next(new AppError("Listing not found", 404));
   }
 
-  const [lng, lat] = listing.location.coordinates;
+  const coords = Array.isArray(listing.location?.coordinates) && listing.location.coordinates.length === 2
+    ? listing.location.coordinates
+    : [0, 0];
+  const [lng, lat] = coords;
   const attractions = await getCachedAttractions(lat, lng, listing.city, listing.country);
 
   res.status(200).json({
